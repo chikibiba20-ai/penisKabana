@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Лифт — 9 этажей</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f5f5f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      color: #1a1a1a;
+      margin-bottom: 2rem;
+      letter-spacing: -0.02em;
+    }
+
+    .app {
+      display: flex;
+      gap: 32px;
+      align-items: flex-end;
+    }
+
+    .shaft-wrap {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .shaft {
+      border: 2px solid #ccc;
+      border-radius: 10px;
+      overflow: hidden;
+      width: 90px;
+      background: #fff;
+    }
+
+    .floor {
+      height: 48px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: background 0.3s;
+    }
+
+    .floor:last-child { border-bottom: none; }
+
+    .floor.active { background: #e8f0fe; }
+
+    .floor-num {
+      position: absolute;
+      left: 8px;
+      font-size: 11px;
+      color: #aaa;
+    }
+
+    .elevator-car {
+      width: 52px;
+      height: 40px;
+      background: #4a7cf7;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .panels {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .status-card {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 14px;
+      padding: 16px 20px;
+      text-align: center;
+      min-width: 140px;
+    }
+
+    .status-num {
+      font-size: 48px;
+      font-weight: 600;
+      color: #1a1a1a;
+      line-height: 1;
+    }
+
+    .status-label {
+      font-size: 12px;
+      color: #888;
+      margin-top: 4px;
+    }
+
+    .status-dir {
+      font-size: 24px;
+      min-height: 32px;
+      margin-top: 8px;
+    }
+
+    .door-bar {
+      width: 100%;
+      height: 5px;
+      background: #eee;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .door-fill {
+      height: 100%;
+      background: #4a7cf7;
+      width: 0%;
+      transition: width 0.08s linear;
+      border-radius: 3px;
+    }
+
+    .call-card {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .floor-btn {
+      height: 38px;
+      border-radius: 8px;
+      border: 1px solid #ddd;
+      background: #fafafa;
+      color: #333;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .floor-btn:hover { background: #f0f0f0; }
+
+    .floor-btn.queued {
+      background: #fff8e1;
+      border-color: #f0c040;
+      color: #b07800;
+    }
+
+    .floor-btn.arrived {
+      background: #e8f0fe;
+      border-color: #4a7cf7;
+      color: #1a4fd6;
+    }
+
+    .log-card {
+      background: #fff;
+      border: 1px solid #e0e0e0;
+      border-radius: 14px;
+      padding: 14px;
+      max-height: 160px;
+      overflow-y: auto;
+      min-width: 140px;
+    }
+
+    .log-entry {
+      font-size: 12px;
+      color: #555;
+      padding: 3px 0;
+      border-bottom: 1px solid #f5f5f5;
+    }
+
+    .log-entry:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+
+<h1>🛗 Симулятор лифта</h1>
+
+<div class="app">
+  <div class="shaft-wrap">
+    <div class="shaft" id="shaft"></div>
+  </div>
+
+  <div class="panels">
+    <div class="status-card">
+      <div class="status-num" id="cur-floor">1</div>
+      <div class="status-label">этаж</div>
+      <div class="status-dir" id="dir-arrow"></div>
+      <div class="door-bar"><div class="door-fill" id="door-fill"></div></div>
+    </div>
+
+    <div class="call-card">
+      <div class="card-title">Вызов лифта</div>
+      <div class="btn-grid" id="btn-grid"></div>
+    </div>
+
+    <div class="log-card" id="log">
+      <div class="log-entry" style="color:#aaa;">Нажми на этаж...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const FLOORS = 9;
+  let current = 1;
+  let queue = [];
+  let moving = false;
+
+  const shaft = document.getElementById('shaft');
+  const btnGrid = document.getElementById('btn-grid');
+  const curFloorEl = document.getElementById('cur-floor');
+  const dirArrow = document.getElementById('dir-arrow');
+  const doorFill = document.getElementById('door-fill');
+  const log = document.getElementById('log');
+
+  function addLog(msg) {
+    const el = document.createElement('div');
+    el.className = 'log-entry';
+    el.textContent = msg;
+    if (log.firstChild && log.firstChild.style && log.firstChild.style.color === 'rgb(170, 170, 170)') {
+      log.innerHTML = '';
+    }
+    log.insertBefore(el, log.firstChild);
+  }
+
+  function buildShaft() {
+    shaft.innerHTML = '';
+    for (let f = FLOORS; f >= 1; f--) {
+      const div = document.createElement('div');
+      div.className = 'floor' + (f === current ? ' active' : '');
+      div.id = 'floor-' + f;
+      div.innerHTML = '<span class="floor-num">' + f + '</span>';
+      if (f === current) div.innerHTML += '<div class="elevator-car">🛗</div>';
+      shaft.appendChild(div);
+    }
+  }
+
+  function buildButtons() {
+    btnGrid.innerHTML = '';
+    for (let f = FLOORS; f >= 1; f--) {
+      const btn = document.createElement('button');
+      btn.className = 'floor-btn';
+      btn.textContent = f;
+      btn.id = 'btn-' + f;
+      btn.onclick = () => callFloor(f);
+      btnGrid.appendChild(btn);
+    }
+  }
+
+  function callFloor(f) {
+    if (f === current && !moving) { openDoor(f); return; }
+    if (!queue.includes(f) && f !== current) {
+      queue.push(f);
+      document.getElementById('btn-' + f).classList.add('queued');
+      addLog('📋 Заказан ' + f + '-й этаж');
+    }
+    if (!moving) processQueue();
+  }
+
+  function openDoor(f) {
+    addLog('🚪 Двери открыты на ' + f + '-м этаже');
+    let w = 0;
+    const iv = setInterval(() => {
+      w += 4;
+      doorFill.style.width = w + '%';
+      if (w >= 100) { clearInterval(iv); setTimeout(closeDoor, 1500); }
+    }, 35);
+  }
+
+  function closeDoor() {
+    let w = 100;
+    const iv = setInterval(() => {
+      w -= 4;
+      doorFill.style.width = w + '%';
+      if (w <= 0) {
+        doorFill.style.width = '0%';
+        clearInterval(iv);
+        processQueue();
+      }
+    }, 35);
+  }
+
+  function processQueue() {
+    if (queue.length === 0) { moving = false; dirArrow.textContent = ''; return; }
+    moving = true;
+    moveToFloor(queue[0]);
+  }
+
+  function moveToFloor(target) {
+    const dir = target > current ? 1 : -1;
+    dirArrow.textContent = dir > 0 ? '↑' : '↓';
+
+    const step = () => {
+      document.getElementById('floor-' + current).classList.remove('active');
+      document.getElementById('floor-' + current).innerHTML = '<span class="floor-num">' + current + '</span>';
+      current += dir;
+      document.getElementById('floor-' + current).classList.add('active');
+      document.getElementById('floor-' + current).innerHTML = '<span class="floor-num">' + current + '</span><div class="elevator-car">🛗</div>';
+      curFloorEl.textContent = current;
+
+      if (current === target) {
+        queue.shift();
+        addLog('✅ Прибыл на ' + current + '-й этаж');
+        dirArrow.textContent = '';
+        const btn = document.getElementById('btn-' + current);
+        btn.classList.remove('queued');
+        btn.classList.add('arrived');
+        setTimeout(() => btn.classList.remove('arrived'), 1200);
+        openDoor(current);
+      } else {
+        setTimeout(step, 320);
+      }
+    };
+    setTimeout(step, 320);
+  }
+
+  buildShaft();
+  buildButtons();
+</script>
+</body>
+</html>
